@@ -117,27 +117,38 @@ void TCP_shutdown_socket(const Socket sck) {
 	}
 }
 
-ssize_t TCP_receive_segment(const Socket sck, char **buff) {
+ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff) {
 
 	char recvbuf[DEFAULT_BUFLEN];
 	// result is the amount of bytes received
-	ssize_t total_bytes_received = 0;
+	ssize_t total_bytes_received = *stored_size;
 
 	while (true) {
+
 		ssize_t curr_bytes_received = recv(sck, recvbuf, DEFAULT_BUFLEN, 0);
 
 		if (curr_bytes_received < 0) {
+			if (errno == EAGAIN || errno == EWOULDBLOCK) {
+				// we are done here
+				break;
+			}
+
+			if (errno == EINTR) {
+				continue;
+			}
+
 			llog(LOG_ERROR, "[TCP %d] Failed to receive message: %s\n", sck, strerror(errno));
 			return -1;
 		}
 
 		if (curr_bytes_received == 0) {
-			llog(LOG_INFO, "[TCP %d] Client sent 0 bytes. The communicatation might have been shut down\n", sck);
-			return 0;
+			llog(LOG_INFO, "[TCP %d] Client sent 0 bytes. The communicatation has been shut down\n", sck);
+			*stored_size = total_bytes_received;
+			return -3;
 		}
 
-		size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received + 1);
-		*buff             = (char *)(realloc(*buff, realloc_sz));
+		size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received);
+		*buff             = realloc(*buff, realloc_sz);
 		if (*buff == NULL) {
 			llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
 			return -2;
@@ -146,16 +157,13 @@ ssize_t TCP_receive_segment(const Socket sck, char **buff) {
 		memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
 		total_bytes_received += curr_bytes_received;
-		(*buff)[total_bytes_received] = '\0';
-
-		if (curr_bytes_received < DEFAULT_BUFLEN) {
-			break;
-		}
 	}
 
 	llog(LOG_INFO, "[TCP %d] Received %ldB from client\n", sck, total_bytes_received);
 
-	return total_bytes_received;
+	auto just_received = total_bytes_received - *stored_size;
+	*stored_size = total_bytes_received;
+	return just_received;
 }
 
 long TCP_send_segment(const Socket sck, const char *buff, const size_t size) {

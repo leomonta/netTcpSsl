@@ -48,14 +48,20 @@ void TCP_close_socket(const Socket sck);
 void TCP_shutdown_socket(const Socket sck);
 
 /**
- * receive a segment from the specified socket
-
- * @param[in] sck the socket to received data from
- * @param[in out] buff the address where the received data will be stored
+ * Appends the received data form `sck` to the end of the given buff, and reallocates is if necessary
  *
- * @return the number of bytes received, 0 if the client shutdown the connection, -1 if an SSL error occured, -2 if an allocation error occurred
+ * Wheather the client has finished sending a message depends on the higher level protocol, as such this functions reads as much data as it can from `sck` and then adds to `stored_size` the amount of bytes received
+ * If the data was not complete this same function can be called again specifying the amount of bytes previously received in `stored_size`, (and thus already present in `buff`) to try to receive more data.
+ *
+ * It is possible that this function catches both the client sending data and closeing the connection. In that case the retun value would be 0 but `stored_size` would be incresed by the amount of bytes received
+ *
+ * @param[in] sck the socket created by `TCP_accept_client` to received data from
+ * @param[in out] stored_size the number of bytes that were already received and present the buff
+ * @param[in out] buff the address where the pointer to the data will be stored
+ *
+ * @return the number of bytes received in this call, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an SSL error occured
  */
-ssize_t TCP_receive_segment(const Socket sck, char **buff);
+ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff);
 
 /**
  * send a segment through specified socket
