@@ -16,25 +16,25 @@ extern "C" {            // Prevents name mangling of functions
 /**
  * create a reference to create SSL objects
  *
- * must later call destroyContext to free up the allocated resources
+ * must later call `SSL_destroy_context` to free up the allocated resources
  *
- * @param[in] `cert_filename` the file path of the openssl certificate
- * @param[in] `key_filename` the file path of the openssl key
+ * @param[in] cert_filename the file path of the openssl certificate
+ * @param[in] key_filename the file path of the openssl key
  */
 SSL_CTX *SSL_create_context(const char* cert_filename, const char* key_filename);
 
 /**
- * free up the resources allocated by createContext
+ * free up the resources allocated by `SSL_create_context`
  *
- * @param[in] `ctx` the context to destroy
+ * @param[in] ctx the context to destroy
  */
 void SSL_destroy_context(SSL_CTX *ctx);
 
 /**
  * create an ssl connection object through which you can communicate
  *
- * @param[in] `ctx` the context / settings / reference to create and ssl object
- * @param[in] `client` the fd for the client you want to connect to
+ * @param[in] ctx the context to create and ssl object
+ * @param[in] client the fd for the client you want to connect to
  *
  * @return a pointer to an ssl connection to use for communication
  */
@@ -43,33 +43,34 @@ SSL *SSL_create_connection(SSL_CTX *ctx, const Socket client);
 /**
  * destroy and free up the resources allocated by the ssl connection
  *
- * @param[in] `ssl` the ssl connection to destroy
+ * @param[in] ssl the ssl connection to destroy
  */
 void SSL_destroy_connection(SSL *ssl);
 
 /**
  * receive a record from the given ssl communication and puts it in the given bufffer
  *
- * @param[in] `ssl` the ssl connection to receive data from
- * @param[in] `buff` the buffer where to put the received data
+ * @param[in] ssl the ssl connection to receive data from
+ * @param[in out] buff the address where the received data will be stored
  *
- * @return the number of bytes received, 0 if none received, -1 if an error occured
+ * @return the number of bytes received, 0 if the client shutdown the connection, -1 if an SSL error occured, -2 if an allocation error occurred
  */
-int SSL_receive_record(SSL *ssl, char **buff);
+ssize_t SSL_receive_record(SSL *ssl, char **buff);
 
 /**
  * send data through the given ssl connection
  *
- * @param[in] `ssl` the ssl communication to send data into
- * @param[in] `buff` the buffer containing the data to send
+ * @param[in] ssl the ssl communication to send data into
+ * @param[in] buff the buffer containing the data to send
+ * @param[in] size the amount of data to send from `buff`
  *
  * @return the bytes sent -1 if an error occurred
  */
-int SSL_send_record(SSL *ssl, const char *buff, const size_t len);
+ssize_t SSL_send_record(SSL *ssl, const char *buff, const size_t size);
 
 /**
  * Attempts to accept
- * @param[in] `ssl` the ssl communication to accept a client one
+ * @param[in] ssl the ssl communication to accept a client one
  *
  * @return 0 on success -1 if an error occurred
  */
