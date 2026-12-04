@@ -27,17 +27,6 @@ typedef int Socket;
 Socket TCP_initialize_server(const unsigned short port, const char IPv);
 
 /**
- * setup a client connected to server_name, with the requested IPv protocol
- *
- * @param[in] `port` the tcp port to connect to
- * @param[in] `serverName` the hostname or ip of the server to connect to
- * @param[in] `IPv` the IP protocol version, 4 or 6
- *
- * @return the constructed client socket
- */
-Socket TCP_initialize_client(const unsigned short port, const char *server_name, const char IPv);
-
-/**
  * shorthand to close and shutdown a socket
  *
  * @param[in] `sck` the socket to terminate

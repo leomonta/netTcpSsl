@@ -14,18 +14,6 @@ extern "C" {            // Prevents name mangling of functions
 #include <openssl/ssl.h>
 
 /**
- * intialize necessary libraries openssl libraries and strings
- *
- * must later call `terminate` to free up these resources
- */
-void SSL_initialize();
-
-/**
- * free up the resources initialized in `initialize`
- */
-void SSL_terminate();
-
-/**
  * create a reference to create SSL objects
  *
  * must later call destroyContext to free up the allocated resources

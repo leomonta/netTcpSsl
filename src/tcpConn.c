@@ -97,58 +97,6 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 	return server_socket;
 }
 
-Socket TCP_initialize_client(const unsigned short port, const char *server_name, const char IPv) {
-
-	auto protocol_version = IPv == 6 ? AF_INET6 : AF_INET;
-
-	Socket client_socket = socket(protocol_version, SOCK_STREAM | SOCK_NONBLOCK, IPPROTO_TCP);
-
-	if (client_socket == INVALID_SOCKET) {
-		llog(LOG_FATAL, "[TCP] Impossible to create server Socket: %s\n", strerror(errno));
-		return INVALID_SOCKET;
-	}
-
-	struct hostent *server_hostname = gethostbyname(server_name);
-
-	if (server_hostname == nullptr) {
-		llog(LOG_FATAL, "[TCP] Hostname requested is unrechable: %s\n", strerror(errno));
-		TCP_terminate(client_socket);
-		return INVALID_SOCKET;
-	}
-
-	struct sockaddr_in serv_addr;
-
-	// set the entire server address struct to 0
-	memset(&serv_addr, 0, sizeof(serv_addr));
-	serv_addr.sin_family = (short unsigned int)(protocol_version);
-
-	// copy the server ip from the server hostname to the server socket internet address
-	memcpy(&serv_addr.sin_addr.s_addr, server_hostname->h_addr_list[0], (size_t)(server_hostname->h_length));
-	serv_addr.sin_port = htons(port);
-
-	if (connect(client_socket, (struct sockaddr *)(&serv_addr), sizeof(serv_addr)) == -1) {
-		if (errno == EINPROGRESS) {
-			llog(LOG_DEBUG, "[TCP] EINPROGRESS returned. Waiting until the client socket is writible\n");
-			fd_set fds;
-
-			FD_ZERO(&fds);
-			FD_SET(client_socket, &fds);
-
-			struct timeval tv = {1000, 10};
-			select(client_socket + 1, NULL, &fds, NULL, &tv);
-
-			llog(LOG_DEBUG, "[TCP] EINPROGRESS returned. The client socket is now writable\n");
-			return client_socket;
-		} else {
-			llog(LOG_FATAL, "[TCP] Connectionn to server failed: %s\n", strerror(errno));
-			TCP_terminate(client_socket);
-			return INVALID_SOCKET;
-		}
-	}
-
-	return client_socket;
-}
-
 void TCP_terminate(const Socket sck) {
 
 	TCP_shutdown_socket(sck);

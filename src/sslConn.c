@@ -4,51 +4,8 @@
 #include "tcpConn.h"
 
 #include <openssl/err.h>
-
-#define TEST_ALLOC(ptr)                                                                             \
-	if (ptr == NULL) {                                                                              \
-		llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno)); \
-	}
-
-const char *SSL_ERR_STRING[] = {
-
-    "SSL_ERROR_NONE",
-    "SSL_ERROR_SSL",
-    "SSL_ERROR_WANT_READ",
-    "SSL_ERROR_WANT_WRITE",
-    "SSL_ERROR_WANT_X509_LOOKUP",
-    "SSL_ERROR_SYSCALL",
-    "SSL_ERROR_ZERO_RETURN",
-    "SSL_ERROR_WANT_CONNECT",
-    "SSL_ERROR_WANT_ACCEPT",
-    "SSL_ERROR_WANT_ASYNC",
-    "SSL_ERROR_WANT_ASYNC_JOB",
-    "SSL_ERROR_WANT_CLIENT_HELLO_CB",
-    "SSL_ERROR_WANT_RETRY_VERIFY",
-};
-
-void SSL_initialize() {
-
-	// make libssl and libcrypto errors readable, before library_init
-	SSL_load_error_strings();
-	llog(LOG_DEBUG, "[SSL] Loaded error strings\n");
-
-	// Should be called before everything else
-	// Registers digests  and cyphers(whatever that means)
-	SSL_library_init();
-	llog(LOG_DEBUG, "[SSL] Initialized library\n");
-
-	// populate all digest and cypher algos to an internal table
-	OpenSSL_add_ssl_algorithms();
-	llog(LOG_DEBUG, "[SSL] Loaded the cyphers and digest algorithms\n");
-}
-
-void SSL_terminate() {
-
-	ERR_free_strings();
-
-	llog(LOG_DEBUG, "[SSL] Error string fred\n");
-}
+#include <stdio.h>
+#include <string.h>
 
 SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename) {
 
