@@ -11,17 +11,12 @@ SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename)
 
 	// TLS is the newer version of ssl
 	// use SSLv23_server_method() for sslv2, sslv3 and tslv1 compartibility
-	// create a framework to create ssl struct for connections
 	auto res = SSL_CTX_new(TLS_server_method());
-
-	// maybe needed
-	// SSL_CTX_set_options(res, SSL_OP_SINGLE_DH_USE);
 
 	// the context could not be created
 	if (res == nullptr) {
 		ERR_print_errors_fp(stderr);
 		llog(LOG_FATAL, "[SSl] Could not create context\n");
-		SSL_terminate();
 		return nullptr;
 	}
 
@@ -34,7 +29,6 @@ SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename)
 	if (errcode != 1) {
 		ERR_print_errors_fp(stderr);
 		llog(LOG_FATAL, "[SSL] Could not load certificate file '%s'\n", cert_filename);
-		SSL_terminate();
 		SSL_destroy_context(res);
 		return nullptr;
 	}
@@ -46,7 +40,6 @@ SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename)
 	if (errcode != 1) {
 		ERR_print_errors_fp(stderr);
 		llog(LOG_FATAL, "[SSL] Could not load private key file '%s'\n", key_filename);
-		SSL_terminate();
 		SSL_destroy_context(res);
 		return nullptr;
 	}

@@ -4,17 +4,10 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
-#include <netdb.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
-#define TEST_ALLOC(ptr) \
-if (ptr == NULL) {\
-	llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno)); \
-}
 
 Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
@@ -72,7 +65,7 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
 	if (errcode == -1) {
 		llog(LOG_FATAL, "[TCP] Bind failed: %s\n", strerror(errno));
-		TCP_terminate(server_socket);
+		TCP_close_socket(server_socket);
 		return INVALID_SOCKET;
 	}
 
@@ -86,7 +79,7 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
 	if (errcode == -1) {
 		llog(LOG_FATAL, "[TCP] Listening failed.: %s\n", strerror(errno));
-		TCP_terminate(server_socket);
+		TCP_close_socket(server_socket);
 		return INVALID_SOCKET;
 	}
 
@@ -145,7 +138,10 @@ ssize_t TCP_receive_segment(const Socket sck, char **buff) {
 
 		size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received + 1);
 		*buff             = (char *)(realloc(*buff, realloc_sz));
-		TEST_ALLOC(*buff)
+		if (*buff == NULL) {
+			llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
+			return -2;
+		}
 
 		memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
