@@ -4,9 +4,11 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 Socket TCP_initialize_server(const unsigned short port, const char IPv) {
@@ -162,24 +164,42 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 	llog(LOG_INFO, "[TCP %d] Received %ldB from client\n", sck, total_bytes_received);
 
 	auto just_received = total_bytes_received - *stored_size;
-	*stored_size = total_bytes_received;
+	*stored_size       = total_bytes_received;
 	return just_received;
 }
 
-long TCP_send_segment(const Socket sck, const char *buff, const size_t size) {
+ssize_t TCP_send_segment(const Socket sck, const char *buff, const size_t size) {
 
-	auto bytes_sent = send(sck, buff, size, 0);
-	if (bytes_sent < 0) {
-		llog(LOG_ERROR, "[TCP] Failed to send message: %s\n", strerror(errno));
-	}
+	ssize_t       total_bytes_sent = 0;
+	struct pollfd send_poll        = {.fd = sck, .events = POLLOUT};
+	do {
+		auto bytes_sent = send(sck, buff + total_bytes_sent, size - (size_t)(total_bytes_sent), MSG_NOSIGNAL);
+		if (bytes_sent < 0) {
+			if (errno == ETIMEDOUT) {
+				// return whatever was send, the call will decide whether to retry or to give up 
+				return total_bytes_sent;
+			}
+			if (errno == EINTR) {
+				continue;
+			}
+			if (errno == EAGAIN || errno == EWOULDBLOCK) {
+				int ret = poll(&send_poll, 1, 2500);
+				if (ret == 0) {
+					return total_bytes_sent;
+				}
+				continue;
+			}
+			llog(LOG_ERROR, "[TCP] Failed to send message: %s\n", strerror(errno));
+			// anything else is an unrecoverable error
+			return -1;
+		}
+		total_bytes_sent += bytes_sent;
 
-	if (bytes_sent != (ssize_t)(size)) {
-		llog(LOG_WARNING, "[TCP] Mismatch between buffer size (%ldb) and bytes sent (%ldb)\n", size, bytes_sent);
-	}
+	} while (size != (size_t)(total_bytes_sent));
 
-	llog(LOG_INFO, "[TCP] Sent %ldB to client %d\n", bytes_sent, sck);
+	llog(LOG_INFO, "[TCP] Sent %ldB to client %d\n", total_bytes_sent, sck);
 
-	return bytes_sent;
+	return total_bytes_sent;
 }
 
 Socket TCP_accept_client(const Socket ssck) {

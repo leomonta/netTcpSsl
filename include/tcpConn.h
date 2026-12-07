@@ -53,24 +53,26 @@ void TCP_shutdown_socket(const Socket sck);
  * Wheather the client has finished sending a message depends on the higher level protocol, as such this functions reads as much data as it can from `sck` and then adds to `stored_size` the amount of bytes received
  * If the data was not complete this same function can be called again specifying the amount of bytes previously received in `stored_size`, (and thus already present in `buff`) to try to receive more data.
  *
- * It is possible that this function catches both the client sending data and closeing the connection. In that case the retun value would be 0 but `stored_size` would be incresed by the amount of bytes received
- *
  * @param[in] sck the socket created by `TCP_accept_client` to received data from
  * @param[in out] stored_size the number of bytes that were already received and present the buff
  * @param[in out] buff the address where the pointer to the data will be stored
  *
- * @return the number of bytes received in this call, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an SSL error occured
+ * @return the number of bytes received in this call, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an unrecoverable error occured
  */
 ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff);
 
 /**
- * send a segment through specified socket
+ * Send a segment through specified socket
+ *
+ * In the case the os's send buffer is full it polls the socket for max 5 seconds. If the timeout expires it gives up and returns the number of bytes sent until the error
+ *
+ * If the number of bytes returned is positive and differs from the amount specified by `size` a timeout occurred
  *
  * @param[in] sck the socket to send data to
  * @param[in] buff the data to send
  * @param[in] size the amount of bytes to send
  *
- * @return the amount of bytes sent
+ * @return the amount of bytes sent, -1 for an unrecoverable error
  */
 ssize_t TCP_send_segment(const Socket sck, const char *buff, const size_t size);
 
