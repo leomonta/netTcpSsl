@@ -53,8 +53,10 @@ void TCP_shutdown_socket(const Socket sck);
  * Wheather the client has finished sending a message depends on the higher level protocol, as such this functions reads as much data as it can from `sck` and then adds to `stored_size` the amount of bytes received
  * If the data was not complete this same function can be called again specifying the amount of bytes previously received in `stored_size`, (and thus already present in `buff`) to try to receive more data.
  *
+ * buff should be freed by the user after it has been used, unless -2 is returned and the value passed to `buff` is `nullptr` or `NULL`. In that case the buffer was created internally and freed internally and its now `nullptr`
+ *
  * @param[in] sck the socket created by `TCP_accept_client` to received data from
- * @param[in out] stored_size the number of bytes that were already received and present the buff
+ * @param[in out] stored_size the number of bytes that were already received and present the buff, after the call it contained the new number of bytes received from the client
  * @param[in out] buff the address where the pointer to the data will be stored
  *
  * @return the number of bytes received in this call, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an unrecoverable error occured

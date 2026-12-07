@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
 
 Socket TCP_initialize_server(const unsigned short port, const char IPv) {
@@ -34,9 +33,9 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
 	if (ss_option == -1) {
 		llog(LOG_ERROR, "[TCP] Could not set reusabe address for the server socket: %s\n", strerror(errno));
+	} else {
+		llog(LOG_DEBUG, "[TCP] Set REUSEADDR for the server socket\n");
 	}
-
-	llog(LOG_DEBUG, "[TCP] Set REUSEADDR for the server socket\n");
 
 	// bind the socket	Reason: "activate the socket"
 	// return -1 on failure
@@ -45,17 +44,18 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 	if (IPv == 6) {
 
 		// sockaddr_in serverAddr;
-		struct sockaddr_in6 server_addr_6;
+		struct sockaddr_in6 server_addr_6 = {};
 		inet_pton(AF_INET6, "::1", &server_addr_6.sin6_addr);
 
 		server_addr_6.sin6_family = AF_INET6;    // again IPv6
+		server_addr_6.sin6_addr   = in6addr_any; // again IPv6
 		server_addr_6.sin6_port   = htons(port); // change to network byte order since its needed internally,
 		// network byte order is Big Endian, this machine is Little Endian
 
 		errcode = bind(server_socket, (struct sockaddr *)(&server_addr_6), sizeof(server_addr_6));
 	} else {
 		// sockaddr_in serverAddr;
-		struct sockaddr_in server_addr_4;
+		struct sockaddr_in server_addr_4 = {};
 
 		server_addr_4.sin_family      = AF_INET;     // again IPv4
 		server_addr_4.sin_addr.s_addr = INADDR_ANY;  // accept any type of ipv4 address
@@ -87,7 +87,11 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
 	llog(LOG_DEBUG, "[TCP] Socket server creation completed\n");
 
-	llog(LOG_INFO, "[TCP] Server now listening at http://127.0.0.1:%d\n", port);
+	if (IPv == 4) {
+		llog(LOG_INFO, "[TCP] Server now listening at 127.0.0.1:%d\n", port);
+	} else {
+		llog(LOG_INFO, "[TCP] Server now listening at ::1:%d\n", port);
+	}
 
 	return server_socket;
 }
@@ -125,6 +129,8 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 	// result is the amount of bytes received
 	ssize_t total_bytes_received = *stored_size;
 
+	bool own_buff = *buff == nullptr || *buff == NULL;
+
 	while (true) {
 
 		ssize_t curr_bytes_received = recv(sck, recvbuf, DEFAULT_BUFLEN, 0);
@@ -140,6 +146,7 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 			}
 
 			llog(LOG_ERROR, "[TCP %d] Failed to receive message: %s\n", sck, strerror(errno));
+			*stored_size = total_bytes_received;
 			return -1;
 		}
 
@@ -150,11 +157,17 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 		}
 
 		size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received);
-		*buff             = realloc(*buff, realloc_sz);
-		if (*buff == NULL) {
+		auto   ptr        = realloc(*buff, realloc_sz);
+		if (ptr == NULL) {
 			llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
+			if (own_buff) {
+				free(*buff); // free(NULL) is no op
+				*buff        = nullptr;
+				*stored_size = 0;
+			}
 			return -2;
 		}
+		*buff = ptr;
 
 		memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
@@ -176,7 +189,7 @@ ssize_t TCP_send_segment(const Socket sck, const char *buff, const size_t size) 
 		auto bytes_sent = send(sck, buff + total_bytes_sent, size - (size_t)(total_bytes_sent), MSG_NOSIGNAL);
 		if (bytes_sent < 0) {
 			if (errno == ETIMEDOUT) {
-				// return whatever was send, the call will decide whether to retry or to give up 
+				// return whatever was send, the call will decide whether to retry or to give up
 				return total_bytes_sent;
 			}
 			if (errno == EINTR) {
