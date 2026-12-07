@@ -95,58 +95,72 @@ void SSL_destroy_connection(SSL *ssl) {
 	llog(LOG_DEBUG, "[SSL] Connection destroyed\n");
 }
 
-int SSL_receive_record(SSL *ssl, char **buff) {
+ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **buff) {
 
 	char recvbuf[DEFAULT_BUFLEN];
 
-	int curr_bytes_received  = DEFAULT_BUFLEN;
-	int total_bytes_received = 0;
+	ssize_t total_bytes_received = *stored_size;
+
+	bool own_buff = *buff == nullptr || *buff == NULL;
 
 	while (true) {
 
-		// if bytes received <= DEFAULT_BUFLEN, return the exact amount of byes received
-		curr_bytes_received = SSL_read(ssl, recvbuf, DEFAULT_BUFLEN);
+		ERR_clear_error();
+		int curr_bytes_received = SSL_read(ssl, recvbuf, DEFAULT_BUFLEN);
 
 		if (curr_bytes_received > 0) {
-			size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received + 1);
-			*buff             = (char *)(realloc(*buff, realloc_sz));
-			TEST_ALLOC(*buff);
+			size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received);
+			auto   ptr        = (char *)(realloc(*buff, realloc_sz));
+			if (ptr == NULL) {
+				llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
+				if (own_buff) {
+					free(*buff); // free(NULL) is no op
+					*buff        = nullptr;
+					*stored_size = 0;
+				}
+				return -2;
+			}
+			*buff = ptr;
 
+			// realloc takes care of moving the data already present at the old location
 			memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
 			total_bytes_received += curr_bytes_received;
-			(*buff)[total_bytes_received] = '\0';
 
-			if (curr_bytes_received < DEFAULT_BUFLEN) {
-				break;
-			}
-		}
-
-		if (curr_bytes_received < 0) {
-			ERR_print_errors_fp(stderr);
-			llog(LOG_ERROR, "[SSL] Could not read from the ssl connection\n");
-			return -1;
+			continue;
 		}
 
 		auto errcode = SSL_get_error(ssl, curr_bytes_received);
-		if (errcode == SSL_ERROR_SSL || errcode == SSL_ERROR_SYSCALL) {
-			llog(LOG_FATAL, "[SSL] The SSL library encoutered a fatal error: %s\n", strerror(errno));
-			return -1;
+		if (errcode == SSL_ERROR_WANT_READ) { // like E_WOULD_BLOCK
+			break;
+		}
+
+		if (errcode == SSL_ERROR_WANT_WRITE) { // wants to renegotiate ssl, wait until it's writeable
+			struct pollfd write_poll = {.fd = sck, .events = POLLOUT};
+			auto ret = poll(&write_poll, 1, 2500);
+			if (ret == 0) {
+				*stored_size = total_bytes_received;
+				return -1;
+			}
+			continue;
 		}
 
 		if (errcode == SSL_ERROR_ZERO_RETURN) {
 			llog(LOG_DEBUG, "[SSL] Read failed. Client stopped sending data\n");
-			return 0;
+			*stored_size = total_bytes_received;
+			return -3;
 		}
 
-		if (errcode != SSL_ERROR_NONE) {
-			llog(LOG_DEBUG, "[SSL] Read failed with: %s\n", SSL_ERR_STRING[errcode]);
-		}
+		llog(LOG_FATAL, "[SSL] The SSL library encoutered a fatal error: %s\n", strerror(errno));
+		*stored_size = total_bytes_received;
+		return -1;
 	}
 
-	llog(LOG_INFO, "[SSL] Received %dB from connection\n", total_bytes_received);
+	llog(LOG_INFO, "[SSL] Received %ldB from connection\n", total_bytes_received);
 
-	return curr_bytes_received;
+	auto just_received = total_bytes_received - *stored_size;
+	*stored_size       = total_bytes_received;
+	return just_received;
 }
 
 int SSL_send_record(SSL *ssl, const char *buff, const size_t size) {

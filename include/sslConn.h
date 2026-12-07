@@ -48,14 +48,21 @@ SSL *SSL_create_connection(SSL_CTX *ctx, const Socket client);
 void SSL_destroy_connection(SSL *ssl);
 
 /**
- * receive a record from the given ssl communication and puts it in the given bufffer
+ * Appends the data received from the ssl communication into `buff`, and reallocates is if necessary
+ *
+ * Wheather the client has finished sending a message depends on the higher level protocol, as such this functions reads as much data as it can from `sck` and then adds to `stored_size` the amount of bytes received
+ * If the data was not complete this same function can be called again specifying the amount of bytes previously received in `stored_size`, (and thus already present in `buff`) to try to receive more data.
+ *
+ * buff should be freed by the user after it has been used, unless -2 is returned and the value passed to `buff` is `nullptr` or `NULL`. In that case the buffer was created internally and freed internally and its now `nullptr`
  *
  * @param[in] ssl the ssl connection to receive data from
+ * @param[in] sck the underlying tcp socket linked to the given `ssl` object.
+ * @param[in out] stored_size the number of bytes that were already received and present the buff, after the call it contained the new number of bytes received from the client
  * @param[in out] buff the address where the received data will be stored
  *
- * @return the number of bytes received, 0 if the client shutdown the connection, -1 if an SSL error occured, -2 if an allocation error occurred
+ * @return the number of bytes received in this call, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an unrecoverable error occured
  */
-ssize_t SSL_receive_record(SSL *ssl, char **buff);
+ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **buff);
 
 /**
  * send data through the given ssl connection
