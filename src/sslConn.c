@@ -183,19 +183,41 @@ int SSL_send_record(SSL *ssl, const char *buff, const size_t size) {
 	return bytes_sent;
 }
 
-int SSL_accept_client(SSL *ssl) {
+int SSL_accept_client(SSL *ssl, Socket sck) {
 
-	auto res = SSL_accept(ssl);
+	do {
 
-	if (res != 1) {
+		auto res = SSL_accept(ssl);
 
-		ERR_print_errors_fp(stderr);
+		if (res == 1) {
+			break;
+		}
+
 		auto errcode = SSL_get_error(ssl, res);
 
-		llog(LOG_DEBUG, "[SSL] Read failed with: %s\n", SSL_ERR_STRING[errcode]);
+		if (errcode == SSL_ERROR_WANT_READ) {
+			struct pollfd read_poll = {
+			    .fd     = sck,
+			    .events = POLLIN};
+			auto ret = poll(&read_poll, 1, 100);
+			if (ret != 0) {
+				continue;
+			}
+		}
+		if (errcode == SSL_ERROR_WANT_WRITE) {
+			struct pollfd write_poll = {
+			    .fd     = sck,
+			    .events = POLLOUT};
+			auto ret = poll(&write_poll, 1, 100);
+			if (ret != 0) {
+				continue;
+			}
+		}
+
+		llog(LOG_DEBUG, "[SSL] Read failed with: %d\n", errcode);
 		llog(LOG_ERROR, "[SSL] Could not accept ssl connection\n");
 		return -1;
-	}
+	} while (true);
 
 	llog(LOG_INFO, "[SSL] Accepted secure connection\n");
 	return 0;

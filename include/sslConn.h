@@ -70,11 +70,13 @@ ssize_t SSL_send_record(SSL *ssl, const char *buff, const size_t size);
 
 /**
  * Attempts to accept
+ *
  * @param[in] ssl the ssl communication to accept a client one
+ * @param[in] sck the tcp scoket linked to the `ssl` object. It should be the one received from `TCP_accept_client`
  *
  * @return 0 on success -1 if an error occurred
  */
-int SSL_accept_client(SSL *ssl);
+int SSL_accept_client(SSL *ssl, Socket sck);
 
 #if defined(__cplusplus)
 }
