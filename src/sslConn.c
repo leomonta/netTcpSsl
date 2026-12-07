@@ -20,11 +20,13 @@ SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename)
 		return nullptr;
 	}
 
+	SSL_CTX_set_min_proto_version(res, TLS1_3_VERSION);
+
 	llog(LOG_DEBUG, "[SSL] Created context with the best protocol available\n");
 
 	// Load the keys and cetificates
 
-	auto errcode = SSL_CTX_use_certificate_file(res, cert_filename, SSL_FILETYPE_PEM);
+	auto errcode = SSL_CTX_use_certificate_chain_file(res, cert_filename);
 
 	if (errcode != 1) {
 		ERR_print_errors_fp(stderr);
