@@ -64,9 +64,9 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 /**
  * Send a segment through specified socket
  *
- * In the case the os's send buffer is full it polls the socket for max 5 seconds. If the timeout expires it gives up and returns the number of bytes sent until the error
+ * In the case the os's send buffer is full it polls the socket for 2.5 seconds. If the timeout expires it gives up and returns the number of bytes sent until the error
  *
- * If the number of bytes returned is positive and differs from the amount specified by `size` a timeout occurred
+ * If the number of bytes returned is not negative and differs from the amount specified by `size` a timeout occurred
  *
  * @param[in] sck the socket to send data to
  * @param[in] buff the data to send

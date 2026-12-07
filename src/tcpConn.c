@@ -204,20 +204,26 @@ ssize_t TCP_send_segment(const Socket sck, const char *buff, const size_t size) 
 
 Socket TCP_accept_client(const Socket ssck) {
 
-	struct sockaddr client_address;
+	struct sockaddr_storage client_address;
 
 	socklen_t client_size = sizeof(client_address);
 
-	Socket client = accept(ssck, &client_address, &client_size);
+	Socket client = accept4(ssck, (struct sockaddr *)(&client_address), &client_size, SOCK_NONBLOCK);
 
 	if (client == INVALID_SOCKET) {
 		return -1;
 	}
 
-	struct sockaddr_in *temp = (struct sockaddr_in *)(&client_address);
+	char buff[INET6_ADDRSTRLEN + 1] = {};
 
 	// everything fine, communicate on stdout
-	llog(LOG_INFO, "[TCP] Accepted client IP %s:%u\n", inet_ntoa(temp->sin_addr), ntohs(temp->sin_port));
+	if (client_address.ss_family == AF_INET) {
+		const struct sockaddr_in *temp = (struct sockaddr_in *)(&client_address);
+		llog(LOG_INFO, "[TCP] Accepted client IP %s:%u\n", inet_ntop(AF_INET, &temp->sin_addr, buff, INET6_ADDRSTRLEN), ntohs(temp->sin_port));
+	} else {
+		const struct sockaddr_in6 *temp = (struct sockaddr_in6 *)(&client_address);
+		llog(LOG_INFO, "[TCP] Accepted client IP %s:%u\n", inet_ntop(AF_INET6, &temp->sin6_addr, buff, INET6_ADDRSTRLEN), ntohs(temp->sin6_port));
+	}
 
 	return client;
 }

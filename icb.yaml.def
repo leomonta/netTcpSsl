@@ -17,10 +17,10 @@ default:
     post: rename
 
 debug:
-  compiler_args: -g3 -std=c23 -Wall -Wextra -Wconversion -fsanitize=leak -fsanitize=address
+  compiler_args: -g3 -std=c23 -Wall -Wextra -Wconversion -fsanitize=leak -fsanitize=address -D_GNU_SOURCE
 
 analyze:
-  compiler_args: -g3 -std=c23 -Wall -Wextra -Wconversion -fanalyzer
+  compiler_args: -g3 -std=c23 -Wall -Wextra -Wconversion -fanalyzer -D_GNU_SOURCE
 
 release:
-  compiler_args: -Ofast -std=c23
+  compiler_args: -Ofast -std=c23 -D_GNU_SOURCE
