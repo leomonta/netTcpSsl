@@ -32,7 +32,7 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 	auto ss_option = setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int));
 
 	if (ss_option == -1) {
-		llog(LOG_ERROR, "[TCP] Could not set reusabe address for the server socket: %s\n", strerror(errno));
+		llog(LOG_ERROR, "[TCP] Could not set reusable address for the server socket: %s\n", strerror(errno));
 	} else {
 		llog(LOG_DEBUG, "[TCP] Set REUSEADDR for the server socket\n");
 	}
@@ -45,21 +45,18 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 
 		// sockaddr_in serverAddr;
 		struct sockaddr_in6 server_addr_6 = {};
-		inet_pton(AF_INET6, "::1", &server_addr_6.sin6_addr);
-
-		server_addr_6.sin6_family = AF_INET6;    // again IPv6
-		server_addr_6.sin6_addr   = in6addr_any; // again IPv6
-		server_addr_6.sin6_port   = htons(port); // change to network byte order since its needed internally,
+		server_addr_6.sin6_family         = AF_INET6;    // again IPv6
+		server_addr_6.sin6_addr           = in6addr_any; // again IPv6
+		server_addr_6.sin6_port           = htons(port); // change to network byte order since its needed internally,
 		// network byte order is Big Endian, this machine is Little Endian
 
 		errcode = bind(server_socket, (struct sockaddr *)(&server_addr_6), sizeof(server_addr_6));
 	} else {
 		// sockaddr_in serverAddr;
 		struct sockaddr_in server_addr_4 = {};
-
-		server_addr_4.sin_family      = AF_INET;     // again IPv4
-		server_addr_4.sin_addr.s_addr = INADDR_ANY;  // accept any type of ipv4 address
-		server_addr_4.sin_port        = htons(port); // change to network byte order since its needed internally,
+		server_addr_4.sin_family         = AF_INET;     // again IPv4
+		server_addr_4.sin_addr.s_addr    = INADDR_ANY;  // accept any type of ipv4 address
+		server_addr_4.sin_port           = htons(port); // change to network byte order since its needed internally,
 		// network byte order is Big Endian, this machine is Little Endian
 
 		errcode = bind(server_socket, (struct sockaddr *)(&server_addr_4), sizeof(server_addr_4));
@@ -88,9 +85,9 @@ Socket TCP_initialize_server(const unsigned short port, const char IPv) {
 	llog(LOG_DEBUG, "[TCP] Socket server creation completed\n");
 
 	if (IPv == 4) {
-		llog(LOG_INFO, "[TCP] Server now listening at 127.0.0.1:%d\n", port);
+		llog(LOG_INFO, "[TCP] Server now listening on 0.0.0.0:%d\n", port);
 	} else {
-		llog(LOG_INFO, "[TCP] Server now listening at ::1:%d\n", port);
+		llog(LOG_INFO, "[TCP] Server now listening on [::]:%d\n", port);
 	}
 
 	return server_socket;
@@ -151,7 +148,7 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 		}
 
 		if (curr_bytes_received == 0) {
-			llog(LOG_INFO, "[TCP %d] Client sent 0 bytes. The communicatation has been shut down\n", sck);
+			llog(LOG_INFO, "[TCP %d] Client sent 0 bytes. The communication has been shut down\n", sck);
 			*stored_size = total_bytes_received;
 			return -3;
 		}
@@ -172,6 +169,12 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 		memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
 		total_bytes_received += curr_bytes_received;
+
+		if (total_bytes_received > MAX_RECEIVED_SIZE) {
+			llog(LOG_ERROR, "[SSL] Client sent more than %d Bytes\n", MAX_RECEIVED_SIZE);
+			*stored_size = total_bytes_received;
+			return -4;
+		}
 	}
 
 	llog(LOG_INFO, "[TCP %d] Received %ldB from client\n", sck, total_bytes_received);
@@ -223,8 +226,15 @@ Socket TCP_accept_client(const Socket ssck) {
 
 	Socket client = accept4(ssck, (struct sockaddr *)(&client_address), &client_size, SOCK_NONBLOCK);
 
-	if (client == INVALID_SOCKET) {
-		return -1;
+	if (client == -1) {
+		if (errno == EMFILE) {
+			llog(LOG_ERROR, "Reached the system wide limit on how many files can be open at the same time\n");
+			return -2;
+		}
+		if (errno == ENFILE) {
+			llog(LOG_WARNING, "Reached the limit on how many files can be open at the same time\n");
+		}
+		return INVALID_SOCKET;
 	}
 
 	char buff[INET6_ADDRSTRLEN + 1] = {};

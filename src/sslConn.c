@@ -17,7 +17,7 @@ SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename)
 	// the context could not be created
 	if (res == nullptr) {
 		ERR_print_errors_fp(stderr);
-		llog(LOG_FATAL, "[SSl] Could not create context\n");
+		llog(LOG_FATAL, "[SSL] Could not create context\n");
 		return nullptr;
 	}
 
@@ -78,22 +78,26 @@ SSL *SSL_create_connection(SSL_CTX *ctx, const Socket client) {
 	if (err != 1) {
 		ERR_print_errors_fp(stderr);
 		llog(LOG_ERROR, "[SSL] Could not set the tcp client fd to the ssl connection\n");
-		SSL_destroy_connection(res);
+		SSL_destroy_connection(res, client);
 		return nullptr;
 	}
 
 	llog(LOG_DEBUG, "[SSL] Connection linked to the socket\n");
 
-	llog(LOG_INFO, "[SSL] Successfully created and linked a connection to the client sokcet %d\n", client);
+	llog(LOG_INFO, "[SSL] Successfully created and linked a connection to the client socket %d\n", client);
 
 	return res;
 }
 
-void SSL_destroy_connection(SSL *ssl) {
+void SSL_destroy_connection(SSL *ssl, Socket sck) {
 
 	// close the connection and free the data in the struct
-	SSL_shutdown(ssl);
+	if (SSL_is_init_finished(ssl)) {
+		SSL_shutdown(ssl);
+	}
+	TCP_terminate(sck);
 	SSL_free(ssl);
+	ERR_clear_error();
 
 	llog(LOG_DEBUG, "[SSL] Connection destroyed\n");
 }
@@ -130,6 +134,12 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 
 			total_bytes_received += curr_bytes_received;
 
+			if (total_bytes_received > MAX_RECEIVED_SIZE) {
+				llog(LOG_ERROR, "[SSL] Client sent more than %d Bytes\n", MAX_RECEIVED_SIZE);
+				*stored_size = total_bytes_received;
+				return -4;
+			}
+
 			continue;
 		}
 
@@ -140,7 +150,7 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 
 		if (errcode == SSL_ERROR_WANT_WRITE) { // wants to renegotiate ssl, wait until it's writeable
 			struct pollfd write_poll = {.fd = sck, .events = POLLOUT};
-			auto ret = poll(&write_poll, 1, 2500);
+			auto          ret        = poll(&write_poll, 1, 2500);
 			if (ret == 0) {
 				*stored_size = total_bytes_received;
 				return -1;
@@ -148,13 +158,15 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 			continue;
 		}
 
-		if (errcode == SSL_ERROR_ZERO_RETURN) {
-			llog(LOG_DEBUG, "[SSL] Read failed. Client stopped sending data\n");
+		if (errcode == SSL_ERROR_ZERO_RETURN || (errcode == SSL_ERROR_SSL && ERR_GET_REASON(ERR_peek_error()) == SSL_R_UNEXPECTED_EOF_WHILE_READING)) {
+			llog(LOG_DEBUG, "[SSL] Read halted. Client stopped sending data\n");
 			*stored_size = total_bytes_received;
 			return -3;
 		}
 
-		llog(LOG_FATAL, "[SSL] The SSL library encoutered a fatal error: %s\n", strerror(errno));
+		char temp[257] = {};
+		ERR_error_string_n(ERR_peek_error(), temp, 256);
+		llog(LOG_FATAL, "[SSL] The SSL library encountered a fatal error: %s\n", temp);
 		*stored_size = total_bytes_received;
 		return -1;
 	}
@@ -172,8 +184,9 @@ ssize_t SSL_send_record(SSL *ssl, Socket sck, const char *buff, const size_t siz
 
 	do {
 		size_t bytes_sent = 0;
-		int    err        = SSL_write_ex(ssl, buff, size, &bytes_sent);
-		total_bytes_sent += bytes_sent;
+		ERR_clear_error();
+		int err = SSL_write_ex(ssl, buff, size, &bytes_sent);
+		total_bytes_sent += (ssize_t)(bytes_sent);
 
 		if (err == 1) {
 			break;
@@ -197,12 +210,9 @@ ssize_t SSL_send_record(SSL *ssl, Socket sck, const char *buff, const size_t siz
 			continue;
 		}
 
-		if (errcode == SSL_ERROR_ZERO_RETURN) {
-			llog(LOG_DEBUG, "[SSL] Write failed. Client accepting sending data\n");
-			return -2;
-		}
-
-		llog(LOG_FATAL, "[SSL] The SSL library encoutered a fatal error: %s\n", strerror(errno));
+		char temp[257] = {};
+		ERR_error_string_n(ERR_peek_error(), temp, 256);
+		llog(LOG_FATAL, "[SSL] The SSL library encountered a fatal error: %s\n", temp);
 		return -1;
 	} while (true);
 
@@ -215,6 +225,7 @@ int SSL_accept_client(SSL *ssl, Socket sck) {
 
 	do {
 
+		ERR_clear_error();
 		auto res = SSL_accept(ssl);
 
 		if (res == 1) {
@@ -223,27 +234,32 @@ int SSL_accept_client(SSL *ssl, Socket sck) {
 
 		auto errcode = SSL_get_error(ssl, res);
 
+		auto timeout = -1;
+
 		if (errcode == SSL_ERROR_WANT_READ) {
-			struct pollfd read_poll = {
-			    .fd     = sck,
-			    .events = POLLIN};
-			auto ret = poll(&read_poll, 1, 100);
-			if (ret != 0) {
+			struct pollfd read_poll = {.fd = sck, .events = POLLIN};
+			timeout                 = poll(&read_poll, 1, 100);
+			if (timeout != 0) {
 				continue;
 			}
 		}
 		if (errcode == SSL_ERROR_WANT_WRITE) {
-			struct pollfd write_poll = {
-			    .fd     = sck,
-			    .events = POLLOUT};
-			auto ret = poll(&write_poll, 1, 100);
-			if (ret != 0) {
+			struct pollfd write_poll = {.fd = sck, .events = POLLOUT};
+			timeout                  = poll(&write_poll, 1, 100);
+			if (timeout != 0) {
 				continue;
 			}
 		}
 
-		llog(LOG_DEBUG, "[SSL] Read failed with: %d\n", errcode);
+		if (timeout == 0) {
+			llog(LOG_DEBUG, "[SSL] Accept timed out. Skipping client\n");
+		} else {
+			char temp[257] = {};
+			ERR_error_string_n(ERR_peek_error(), temp, 256);
+			llog(LOG_DEBUG, "[SSL] Accept failed with: %s\n", temp);
+		}
 		llog(LOG_ERROR, "[SSL] Could not accept ssl connection\n");
+		ERR_clear_error();
 		return -1;
 	} while (true);
 
