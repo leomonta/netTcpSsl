@@ -65,15 +65,20 @@ void SSL_destroy_connection(SSL *ssl);
 ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **buff);
 
 /**
- * send data through the given ssl connection
+ * Sends data through the given ssl connection
+ *
+ * If the number of bytes returned is not negative and differs from the amount specified by `size` a timeout occurred
+ *
+ * If the returned value is different than the given `size` the connection should be closed.
  *
  * @param[in] ssl the ssl communication to send data into
+ * @param[in] sck the underlying tco socket linked to the given `ssl` object
  * @param[in] buff the buffer containing the data to send
  * @param[in] size the amount of data to send from `buff`
  *
- * @return the bytes sent -1 if an error occurred
+ * @return the number of bytes sent, -1 if an unrecoverable error occured
  */
-ssize_t SSL_send_record(SSL *ssl, const char *buff, const size_t size);
+ssize_t SSL_send_record(SSL *ssl, const Socket sck, const char *buff, const size_t size);
 
 /**
  * Attempts to accept

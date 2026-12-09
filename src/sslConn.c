@@ -1,11 +1,12 @@
 #include "sslConn.h"
 
 #include "logger.h"
-#include "tcpConn.h"
 
+#include <errno.h>
 #include <openssl/err.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/poll.h>
 
 SSL_CTX *SSL_create_context(const char *cert_filename, const char *key_filename) {
 
@@ -165,38 +166,49 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 	return just_received;
 }
 
-int SSL_send_record(SSL *ssl, const char *buff, const size_t size) {
+ssize_t SSL_send_record(SSL *ssl, Socket sck, const char *buff, const size_t size) {
 
-	int errcode    = SSL_ERROR_NONE;
-	int bytes_sent = 0;
+	ssize_t total_bytes_sent = 0;
 
 	do {
-		bytes_sent = SSL_write(ssl, buff, (int)(size));
+		size_t bytes_sent = 0;
+		int    err        = SSL_write_ex(ssl, buff, size, &bytes_sent);
+		total_bytes_sent += bytes_sent;
 
-		errcode = SSL_get_error(ssl, bytes_sent);
-
-		if (bytes_sent < 0) {
-			ERR_print_errors_fp(stderr);
-			switch (errcode) {
-			case SSL_ERROR_ZERO_RETURN:
-				llog(LOG_DEBUG, "[SSL] Client shutdown connection\n");
-				break;
-			default:
-				llog(LOG_DEBUG, "[SSL] Write failed with: %s\n", SSL_ERR_STRING[errcode]);
-				llog(LOG_ERROR, "[SSL] Could not send Record to client\n");
-			};
-
-			return -1;
+		if (err == 1) {
+			break;
 		}
-	} while (errcode == SSL_ERROR_WANT_WRITE);
+		auto errcode = SSL_get_error(ssl, err);
+		if (errcode == SSL_ERROR_WANT_WRITE) {
+			struct pollfd write_poll = {.fd = sck, .events = POLLOUT};
+			auto          ret        = poll(&write_poll, 1, 2500);
+			if (ret == 0) {
+				return total_bytes_sent;
+			}
+			continue;
+		}
 
-	if (bytes_sent != (int)(size)) {
-		llog(LOG_WARNING, "[SSL] Mismatch between buffer size (%ldb) and bytes sent (%db)\n", size, bytes_sent);
-	}
+		if (errcode == SSL_ERROR_WANT_READ) { // wants to renegotiate ssl, wait until it's writeable
+			struct pollfd read_poll = {.fd = sck, .events = POLLIN};
+			auto          ret       = poll(&read_poll, 1, 2500);
+			if (ret == 0) {
+				return total_bytes_sent;
+			}
+			continue;
+		}
 
-	llog(LOG_INFO, "[SSL] Sent %dB of data to client\n", bytes_sent);
+		if (errcode == SSL_ERROR_ZERO_RETURN) {
+			llog(LOG_DEBUG, "[SSL] Write failed. Client accepting sending data\n");
+			return -2;
+		}
 
-	return bytes_sent;
+		llog(LOG_FATAL, "[SSL] The SSL library encoutered a fatal error: %s\n", strerror(errno));
+		return -1;
+	} while (true);
+
+	llog(LOG_INFO, "[SSL] Sent %ldB of data to client\n", total_bytes_sent);
+
+	return (ssize_t)(total_bytes_sent);
 }
 
 int SSL_accept_client(SSL *ssl, Socket sck) {
