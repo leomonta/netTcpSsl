@@ -65,7 +65,7 @@ void SSL_destroy_connection(SSL *ssl, Socket sck);
  *
  * @return the number of bytes received in this call, -4 if the client sent more than `MAX_RECEIVED_SIZE` Bytes, -3 if the client shutdown the connection, -2 if an allocation error occurred, -1 if an unrecoverable error occurred
  */
-ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **buff);
+ssize_t SSL_receive_record(SSL *ssl, Socket sck, size_t *stored_size, char **buff);
 
 /**
  * Sends data through the given ssl connection

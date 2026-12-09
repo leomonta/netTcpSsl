@@ -120,11 +120,11 @@ void TCP_shutdown_socket(const Socket sck) {
 	}
 }
 
-ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff) {
+ssize_t TCP_receive_segment(const Socket sck, size_t *stored_size, char **buff) {
 
 	char recvbuf[DEFAULT_BUFLEN];
 	// result is the amount of bytes received
-	ssize_t total_bytes_received = *stored_size;
+	size_t total_bytes_received = *stored_size;
 
 	bool own_buff = *buff == nullptr || *buff == NULL;
 
@@ -153,7 +153,7 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 			return -3;
 		}
 
-		size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received);
+		size_t realloc_sz = (size_t)(curr_bytes_received) + total_bytes_received;
 		auto   ptr        = realloc(*buff, realloc_sz);
 		if (ptr == NULL) {
 			llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
@@ -168,7 +168,7 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 
 		memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
-		total_bytes_received += curr_bytes_received;
+		total_bytes_received += (size_t)(curr_bytes_received);
 
 		if (total_bytes_received > MAX_RECEIVED_SIZE) {
 			llog(LOG_ERROR, "[SSL] Client sent more than %d Bytes\n", MAX_RECEIVED_SIZE);
@@ -179,7 +179,7 @@ ssize_t TCP_receive_segment(const Socket sck, ssize_t *stored_size, char **buff)
 
 	llog(LOG_INFO, "[TCP %d] Received %ldB from client\n", sck, total_bytes_received);
 
-	auto just_received = total_bytes_received - *stored_size;
+	auto just_received = (ssize_t)(total_bytes_received - *stored_size);
 	*stored_size       = total_bytes_received;
 	return just_received;
 }

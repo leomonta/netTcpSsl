@@ -102,11 +102,11 @@ void SSL_destroy_connection(SSL *ssl, Socket sck) {
 	llog(LOG_DEBUG, "[SSL] Connection destroyed\n");
 }
 
-ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **buff) {
+ssize_t SSL_receive_record(SSL *ssl, Socket sck, size_t *stored_size, char **buff) {
 
 	char recvbuf[DEFAULT_BUFLEN];
 
-	ssize_t total_bytes_received = *stored_size;
+	size_t total_bytes_received = *stored_size;
 
 	bool own_buff = *buff == nullptr || *buff == NULL;
 
@@ -116,7 +116,7 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 		int curr_bytes_received = SSL_read(ssl, recvbuf, DEFAULT_BUFLEN);
 
 		if (curr_bytes_received > 0) {
-			size_t realloc_sz = (size_t)(curr_bytes_received + total_bytes_received);
+			size_t realloc_sz = (size_t)(curr_bytes_received) + total_bytes_received;
 			auto   ptr        = (char *)(realloc(*buff, realloc_sz));
 			if (ptr == NULL) {
 				llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
@@ -132,7 +132,7 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 			// realloc takes care of moving the data already present at the old location
 			memcpy(*buff + total_bytes_received, recvbuf, (size_t)(curr_bytes_received));
 
-			total_bytes_received += curr_bytes_received;
+			total_bytes_received += (size_t)(curr_bytes_received);
 
 			if (total_bytes_received > MAX_RECEIVED_SIZE) {
 				llog(LOG_ERROR, "[SSL] Client sent more than %d Bytes\n", MAX_RECEIVED_SIZE);
@@ -173,7 +173,7 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, ssize_t *stored_size, char **bu
 
 	llog(LOG_INFO, "[SSL] Received %ldB from connection\n", total_bytes_received);
 
-	auto just_received = total_bytes_received - *stored_size;
+	auto just_received = (ssize_t)(total_bytes_received - *stored_size);
 	*stored_size       = total_bytes_received;
 	return just_received;
 }
