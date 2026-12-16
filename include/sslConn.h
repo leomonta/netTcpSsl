@@ -54,9 +54,9 @@ void SSL_destroy_connection(SSL *ssl, Socket sck);
  * Whether the client has finished sending a message depends on the higher level protocol, as such this functions reads as much data as it can from `sck` and then adds to `stored_size` the amount of bytes received
  * If the data was not complete this same function can be called again specifying the amount of bytes previously received in `stored_size`, (and thus already present in `buff`) to try to receive more data.
  *
- * buff should be freed by the user after it has been used, unless -2 is returned and the value passed to `buff` is `nullptr` or `NULL`. In that case the buffer was created internally and freed internally and its now `nullptr`
+ * buff should always be freed by the user after it has been used
  *
- * Since data is read in chunks if the client sends more than 'MAX_RECEIVED_SIZE` Bytes of data the actual amount stored can be higher, nevertheless it is still stored in the `stored_size` parameter 
+ * Since data is read in chunks if the client sends more than `MAX_RECEIVED_SIZE` Bytes of data the actual amount stored can be higher, nevertheless it is still stored in the `stored_size` parameter 
  *
  * @param[in] ssl the ssl connection to receive data from
  * @param[in] sck the underlying tcp socket linked to the given `ssl` object.

@@ -108,8 +108,6 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, size_t *stored_size, char **buf
 
 	size_t total_bytes_received = *stored_size;
 
-	bool own_buff = *buff == nullptr || *buff == NULL;
-
 	while (true) {
 
 		ERR_clear_error();
@@ -120,11 +118,6 @@ ssize_t SSL_receive_record(SSL *ssl, Socket sck, size_t *stored_size, char **buf
 			auto   ptr        = (char *)(realloc(*buff, realloc_sz));
 			if (ptr == NULL) {
 				llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
-				if (own_buff) {
-					free(*buff); // free(NULL) is no op
-					*buff        = nullptr;
-					*stored_size = 0;
-				}
 				return -2;
 			}
 			*buff = ptr;

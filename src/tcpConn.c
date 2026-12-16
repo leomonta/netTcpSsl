@@ -126,8 +126,6 @@ ssize_t TCP_receive_segment(const Socket sck, size_t *stored_size, char **buff) 
 	// result is the amount of bytes received
 	size_t total_bytes_received = *stored_size;
 
-	bool own_buff = *buff == nullptr || *buff == NULL;
-
 	while (true) {
 
 		ssize_t curr_bytes_received = recv(sck, recvbuf, DEFAULT_BUFLEN, 0);
@@ -157,11 +155,6 @@ ssize_t TCP_receive_segment(const Socket sck, size_t *stored_size, char **buff) 
 		auto   ptr        = realloc(*buff, realloc_sz);
 		if (ptr == NULL) {
 			llog(LOG_FATAL, "[ALLOCATION] Allocation returned NULL: %d, %s\n", errno, strerror(errno));
-			if (own_buff) {
-				free(*buff); // free(NULL) is no op
-				*buff        = nullptr;
-				*stored_size = 0;
-			}
 			return -2;
 		}
 		*buff = ptr;
